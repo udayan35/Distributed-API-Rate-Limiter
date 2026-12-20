@@ -1,0 +1,24 @@
+RATE LIMITER - PERFORMANCE REPORT
+Tested December 20, 2026
+
+Verified results
+- All 30 automated tests passed.
+- 1,000 simultaneous limiter checks across three independent Redis clients
+  respected shared limits exactly: 500/1,000 admitted at global capacity 500,
+  and 250/1,000 admitted at per-user capacity 250.
+- Limiter-only benchmark: peak 12,995 checks/sec at concurrency 64
+  (p50 4.32 ms, p95 8.87 ms, p99 15.64 ms).
+- HTTP benchmark: peak 518 requests/sec at concurrency 64 across three
+  in-process API listeners (p50 115.95 ms, p95 178.55 ms, p99 257.58 ms).
+
+Test environment and scope
+Node.js 22.14.0 on Windows connected to a temporary Redis 8.0.5 instance in
+WSL. The three API listeners shared Redis but ran in one Node.js process.
+These are local, environment-specific measurements, not a production SLA.
+The tests did not verify 5,000 requests/sec, sub-2-ms HTTP latency, k6 load,
+or three separate Node.js processes.
+
+Resume-safe summary
+Validated atomic shared Redis rate limiting with 1,000 concurrent checks across
+three Redis clients; all requests respected configured global and per-user
+capacity. Benchmarked up to 12,995 limiter checks/sec in a local test setup.

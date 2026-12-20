@@ -1,0 +1,55 @@
+# One API instance and one Redis instance.
+#   docker compose up --build
+#   curl -s "localhost:8080/dev/token?userId=alice" | jq -r .token
+#   curl -i -H "Authorization: Bearer <token>" localhost:8080/api/test
+
+x-api: &api
+  build: .
+  restart: unless-stopped
+  depends_on:
+    redis:
+      condition: service_healthy
+  environment: &api-env
+    # NODE_ENV stays "development" because the dev token endpoint is refused in production.
+    NODE_ENV: development
+    PORT: "3000"
+    REDIS_URL: redis://redis:6379
+    REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+    REDIS_COMMAND_TIMEOUT_MS: ${REDIS_COMMAND_TIMEOUT_MS:-200}
+    GLOBAL_RATE_LIMIT: ${GLOBAL_RATE_LIMIT:-1000:100}
+    USER_RATE_LIMIT: ${USER_RATE_LIMIT:-20:10}
+    JWT_SECRET: ${JWT_SECRET:-dev-only-secret-change-me-0123456789abcdef}
+    ALLOW_ANONYMOUS: ${ALLOW_ANONYMOUS:-false}
+    ENABLE_DEV_TOKEN_ENDPOINT: ${ENABLE_DEV_TOKEN_ENDPOINT:-true}
+
+services:
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    # No persistence: bucket state is ephemeral by design. volatile-ttl evicts the keys closest
+    # to expiry (= nearly-full buckets) first, so memory pressure degrades gracefully.
+    command:
+      - redis-server
+      - --save
+      - ""
+      - --appendonly
+      - "no"
+      - --maxmemory
+      - 256mb
+      - --maxmemory-policy
+      - volatile-ttl
+      - --requirepass
+      - ${REDIS_PASSWORD:-}
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ${REDIS_PASSWORD:+-a $$REDIS_PASSWORD --no-auth-warning} ping | grep -q PONG"]
+      interval: 3s
+      timeout: 2s
+      retries: 10
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+    # Loopback only, for running the test-suite from the host. Remove in any shared environment.
+    ports: ["127.0.0.1:6379:6379"]
+
+  api:
+    <<: *api
+    ports: ["127.0.0.1:8080:3000"]
